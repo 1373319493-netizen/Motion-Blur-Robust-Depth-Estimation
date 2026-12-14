@@ -1,101 +1,65 @@
-# Signed pairwise depth differences and local ordinal loss across three seeds
+# Training objectives under motion blur
 
-## Findings
+## Matched comparisons
 
-At the strongest blur level, the model with the local ordinal loss (B) achieved slightly lower absolute relative error (AbsRel) than the model without it (C) on all three datasets and all three seeds. On clean images, C generally performed better. The differences were small. We did not specify an equivalence margin in advance, so the results establish neither equivalence nor a general advantage for B.
+All runs started from the same Depth Anything V2 ViT-S weights and trained for 10,240 steps per seed. We matched the training pool, seeds (123, 124, 125), sample order within each seed, teacher, frozen encoder, AdamW optimizer for the prediction head, and P0 evaluation protocol. The reference is our locally trained AC baseline.
 
-For applications that prioritize heavy blur, the evidence tentatively favors keeping the ordinal loss. Omitting it simplifies training, though the results do not establish that it can be removed without a performance cost.
+Each percentage is the arithmetic mean of three seed-specific relative changes in AbsRel. Negative values indicate lower error. The three seeds share a training pool. We had previously used both evaluation sets.
 
-On the historical set of 2,455 samples, both variants had higher AbsRel than the local AC baseline at the strongest blur level for every seed. On the development set at the strongest blur level, both variants improved AbsRel and a1 while increasing RMSE relative to the baseline.
+## Variant key
 
-## Experimental design
+- **A** raises the consistency weight to 2.3078 when motion blur occurs.
+- **B** adds 0.30 times the local ordinal loss under motion blur.
+- **C** stops gradients through the weak view for the full consistency term under motion blur. This also works without A.
+- **C-old** stops the weak-view gradient only for the extra consistency term from A and matches gradient norms at each step under blur.
+- **D** replaces the original AC spatial term with a signed global relation loss weighted by 4.1974. All other models retain the original spatial term.
 
-| Variant | Training objective |
-|---|---|
-| A | Our locally trained implementation of the original AC baseline, separate from the official AC model |
-| B | The full method (components 1 and 2 plus the revised component 3), including signed pairwise differences and the local ordinal loss |
-| C | The same method as B with only `0.30 × motion blur indicator × local ordinal loss` removed from the objective |
+The final model uses **A + B + C**. The previous release used A + C + D. A dash indicates an unavailable matched comparison. We did not evaluate clean images on the historical set.
 
-Both B and C introduce several changes relative to A. **Compare C directly with B** to isolate the effect of removing the ordinal loss.
+| Model | Development clean (161) | Development blurred (805) | Development level 5 (161) | Historical blurred (2,455) | Historical level 5 (491) |
+|---|---:|---:|---:|---:|---:|
+|Local AC|0|0|0|0|0|
+|A|+0.3137%|-0.1341%|-0.2180%|—|—|
+|B|-0.0069%|-0.0865%|-0.1147%|—|—|
+|A + B|+0.3073%|-0.2172%|-0.3264%|-0.1481%|-0.2278%|
+|A + C-old|+0.1152%|-0.1899%|-0.2203%|—|—|
+|A + B + C-old|+0.1067%|-0.2710%|-0.3255%|-0.2193%|-0.2565%|
+|C|-0.1451%|-0.0228%|+0.0132%|—|—|
+|A + C|-0.0620%|-0.1894%|-0.1824%|-0.1759%|-0.1711%|
+|B + C|-0.1523%|-0.1094%|-0.1023%|-0.1101%|-0.0837%|
+|A + B + C|-0.0711%|-0.2708%|-0.2878%|-0.2450%|-0.2412%|
+|A + B + C + D|+0.7971%|-0.7019%|-0.5340%|-0.0058%|+0.4036%|
+|A + C + D|+0.7674%|-0.6769%|-0.4966%|+0.0133%|+0.4274%|
+|A + C-old + D|+0.9779%|-0.6413%|-0.4987%|—|—|
 
-We froze the encoder and trained only the depth prediction head. All three seeds started from the same V2 initialization and ran for 10,240 steps each. For each seed, we checked that sample order, augmentation records, motion blur flags and levels, and learning rates matched across variants at every step. We retained model weights, optimizer states, logs, cache manifests, per-image predictions, and P0/P4 scores. The per-image predictions passed strict replay checks for P0 and P4.
+The development set covers 161 source images from 7 driving sequences. The historical set covers 491 from 21 sequences. Blur levels of the same image are correlated, so treating them as independent observations would overstate the evidence.
 
-### Evaluation
+## Mean scores across seeds
 
-P0 retains the project's per-image scale and shift alignment in relative inverse depth and its existing masks. Ground-truth depths above 80 m remain eligible for scoring. Predictions are capped at 80 m. The original crop had no effect. P4 serves as a sensitivity check.
+Lower AbsRel and RMSE are better. Higher a1 is better.
 
-We had used all three datasets in earlier experiments, so none provided a fresh blind test. Samples from the same sequence and different blur levels of the same image are correlated.
+| Subset | Model | AbsRel | RMSE | a1 |
+|---|---|---:|---:|---:|
+|Development clean|Local AC|0.085571|3.730068|0.935603|
+|Development clean|A + B + C|0.085510|3.721666|0.935591|
+|Development clean|B + C|0.085441|3.726062|0.935766|
+|Development clean|A + B + C-old|0.085662|3.722587|0.935400|
+|Development level 5|Local AC|0.180588|7.023370|0.719124|
+|Development level 5|A + B + C|0.180069|7.007268|0.719968|
+|Development level 5|B + C|0.180404|7.019703|0.719375|
+|Development level 5|A + B + C-old|0.180001|7.004010|0.720125|
+|Historical level 5|Local AC|0.159187|6.089838|0.767731|
+|Historical level 5|A + B + C|0.158803|6.081883|0.768149|
+|Historical level 5|B + C|0.159054|6.088525|0.767882|
+|Historical level 5|A + B + C-old|0.158779|6.080105|0.768183|
 
-Lower AbsRel and RMSE are better. Higher a1 is better. The tables report relative changes in error as percentages. A negative value indicates an improvement over the comparison model.
+## Original experiment records
 
-## Full training on the development set
+The original workspace stored the following records under `project/experiments/`.
 
-Relative change in P0 AbsRel after 10,240 steps. Image counts appear beside each subset.
+- Development results in `classroom_strength_direct_v1/metrics_all_seeds.csv`
+- Historical results with the original spatial term in `fixed_complete_two_sets_v1/raw_metrics.csv`
+- Signed variants with and without local ordering in `signed_ordinal_ablation_v1/full_summary.json` and `signed_ordinal_ablation_v1/extra_full/summary.json`
+- Signed variant with the earlier gradient rule in `signed_old3_from_v2_v1/summary.json`
 
-| Seed | Subset and image count | B vs. A | C vs. A | C vs. B |
-|---:|---|---:|---:|---:|
-| 123 | Clean 161 | +1.6871% | +1.6582% | -0.0284% |
-| 123 | All blur levels 805 | -0.4384% | -0.4127% | +0.0258% |
-| 123 | Strongest blur 161 | -0.3618% | -0.3231% | +0.0388% |
-| 124 | Clean 161 | +0.5944% | +0.5646% | -0.0296% |
-| 124 | All blur levels 805 | -0.7450% | -0.7211% | +0.0241% |
-| 124 | Strongest blur 161 | -0.5436% | -0.5073% | +0.0365% |
-| 125 | Clean 161 | +0.1098% | +0.0793% | -0.0304% |
-| 125 | All blur levels 805 | -0.9223% | -0.8968% | +0.0257% |
-| 125 | Strongest blur 161 | -0.6967% | -0.6593% | +0.0377% |
-
-## Full training on additional datasets
-
-The `other160` set contains 160 clean images and three versions of each image at the strongest blur level (480 blurred samples). The historical set contains 491 source images at five blur levels each (2,455 samples), with no clean images. The table reports relative changes in P0 AbsRel.
-
-| Seed | Dataset and subset | B vs. A | C vs. A | C vs. B |
-|---:|---|---:|---:|---:|
-| 123 | other160, Clean | +0.8081% | +0.7896% | -0.0184% |
-| 123 | other160, Strongest blur | -0.5465% | -0.5161% | +0.0306% |
-| 123 | Historical, All blur levels | +0.2623% | +0.2805% | +0.0181% |
-| 123 | Historical, Strongest blur | +0.5475% | +0.5721% | +0.0245% |
-| 124 | other160, Clean | -0.0320% | -0.0347% | -0.0027% |
-| 124 | other160, Strongest blur | -0.4410% | -0.4102% | +0.0309% |
-| 124 | Historical, All blur levels | -0.0693% | -0.0492% | +0.0201% |
-| 124 | Historical, Strongest blur | +0.4055% | +0.4294% | +0.0238% |
-| 125 | other160, Clean | -0.0864% | -0.0916% | -0.0053% |
-| 125 | other160, Strongest blur | -0.5837% | -0.5564% | +0.0274% |
-| 125 | Historical, All blur levels | -0.2103% | -0.1913% | +0.0190% |
-| 125 | Historical, Strongest blur | +0.2577% | +0.2806% | +0.0228% |
-
-## Continued training
-
-We started from the main model trained for 10,240 steps with the ordinal loss. We then trained for another 2,048 steps with the loss either enabled or disabled. The comparison baseline was the original local AC model trained for 10,240 + 2,048 steps with the same seed. Both branches used the ordinal loss during the first 10,240 steps, so this experiment evaluates only the effect of removing it during continued training.
-
-Relative to the baseline with the same training budget, continued training reduced AbsRel on clean images, across all blur levels, and at the strongest blur level. Removing the ordinal loss slightly improved clean-image results but slightly worsened results across all blur levels and at the strongest level. The original `continuation_summary.json` and interim report record the per-seed results.
-
-## How the losses differ
-
-The signed pairwise term compares differences between pairs of normalized student and teacher predictions. It captures both the sign and magnitude of each difference. The local ordinal term uses softplus to encourage the correct ordering of nearby pixels where the teacher predicts a discernible difference. The terms use different grids, sampling procedures, and normalization.
-
-Across 15 training samples with motion blur, the mean cosine similarity between the two parameter gradients was approximately 0.195. The similarity was negative for 5 of 15 samples. The gradients therefore differ by more than a simple rescaling. This diagnostic does not establish statistical significance or generalization.
-
-## Training cost
-
-We timed synchronized forward and backward passes on one RTX 4090 using one seed, four training samples, and 20 measurements per condition.
-
-| Blur level | Motion blur applied | With ordinal loss | Without ordinal loss | Time reduction |
-|---:|---|---:|---:|---:|
-| 0 | No | 81.25 ms | 80.58 ms | 0.83% |
-| 1 | Yes | 84.06 ms | 79.71 ms | 5.17% |
-| 3 | Yes | 84.69 ms | 80.30 ms | 5.18% |
-| 5 | Yes | 85.29 ms | 80.08 ms | 6.11% |
-
-These timings exclude optimizer updates, data loading, and evaluation. End-to-end training speed may differ. The ordinal loss applies only during training, so it leaves the inference architecture and computational cost unchanged.
-
-## Experiment records
-
-This repository includes the [development metrics](metrics_development.csv) and [historical metrics](metrics_historical.csv). The following paths refer to the original research workspace. Unless otherwise specified, they are relative to `project/experiments/signed_ordinal_ablation_v1/`.
-
-- Full training results and audit files include `full_summary.json`, `full_metrics.csv`, and `full_audit.json`.
-- Additional dataset results include `extra_full/summary.json` and `extra_full/all_metrics.csv`. The same directory contains per-image predictions and scores.
-- Continued training records include `continuation_summary.json`, `continuation_metrics.csv`, and `continuation_audit.json`.
-- Gradient diagnostics appear in `preflight.json` and `relation_vs_ordinal.json`. Timing measurements appear in `training_cost.json`.
-- Experiment scripts reside in `research/signed_ordinal_ablation_v1/` in the original workspace.
-
-We retained all models, per-image predictions, configurations, and logs in the original workspace. The experiment excluded our teammate's TokMD method.
+The original experiment directories also contain formulas, checksums and per-image records. This comparison covers matched full runs only. Experiments with Restormer, a four-view teacher, weight tuning, parameter averaging or 2,048 additional steps used different settings or budgets. The table cannot establish the performance of untested combinations.

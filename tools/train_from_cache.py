@@ -40,7 +40,7 @@ def main():
         if sha(path)!=ent['sha256']:raise ValueError(f'Cache SHA256 mismatch: {path}')
         s=torch.load(path,map_location='cuda',weights_only=True)
         if s['image']!=ent['image'] or bool(s['motion_applied'])!=ent['motion_applied'] or int(s['severity'])!=ent['severity']:raise ValueError(f'Cache metadata mismatch: {path}')
-        seed(600000+(args.seed-123)*10000+ent['position']);opt.zero_grad(set_to_none=True);weak=model(s['weak'])['out'];strong=model(s['strong'])['out'];loss,terms=final_loss(weak,strong,s['teacher'],s['mask'],bool(s['motion_applied']))
+        seed(600000+(args.seed-123)*10000+ent['position']);opt.zero_grad(set_to_none=True);weak=model(s['weak'])['out'];strong=model(s['strong'])['out'];loss,terms=final_loss(weak,strong,s['teacher'],s['mask'],bool(s['motion_applied']),(args.seed-123)*10000+ent['position'])
         if not torch.isfinite(loss):raise ValueError('Non-finite loss')
         loss.backward()
         if any(p.grad is not None for p in model.pretrained.parameters()):raise RuntimeError('Encoder unexpectedly received gradients')
