@@ -1,0 +1,15 @@
+# Checkpoints and private datasets are distributed separately from Git source
+weights/
+*.pth
+*.pt
+*.ckpt
+*.safetensors
+data/
+outputs/
+checkpoints/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.DS_Store

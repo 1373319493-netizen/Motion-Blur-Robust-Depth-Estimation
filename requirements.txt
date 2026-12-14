@@ -1,0 +1,5 @@
+# Install a suitable PyTorch and torchvision build for your system separately.
+numpy==1.26.4
+opencv-python-headless==4.9.0.80
+einops==0.8.1
+Pillow==10.3.0
